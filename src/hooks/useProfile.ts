@@ -1,37 +1,69 @@
 import { useState, useEffect } from 'react';
 import { db } from '../firebase/config';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
-import type { UserPreferences } from '../utils/matching';
+import type { SakaniProfile } from '../utils/matching';
+
+const defaultProfile: SakaniProfile = {
+  name: '',
+  university: '',
+  bio: '',
+  preferences: {
+    budget: 500,
+    governorate: 'Tunis',
+    locationPreference: '',
+    roomType: 'Shared',
+    moveInDate: '',
+    pets: false
+  },
+  character: {
+    introversion: 3,
+    discipline: 3,
+    calmness: 3,
+    flexibility: 3,
+    socialTolerance: 3,
+    routineType: 'balanced',
+    studyStyle: 'music',
+    livingStyle: 'moderate',
+    noisePreference: 'medium',
+    interactionStyle: 'friendly',
+    privacyLevel: 'balanced'
+  },
+  priorities: {
+    budget: 3,
+    cleanliness: 3,
+    social: 3,
+    schedule: 3
+  }
+};
 
 export const useProfile = () => {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [profile, setProfile] = useState<{
-    name: string;
-    bio: string;
-    preferences: UserPreferences;
-  } | null>(null);
+  const [profile, setProfile] = useState<SakaniProfile | null>(null);
 
   useEffect(() => {
     const fetchProfile = async () => {
-      if (!user) return;
+      if (!user) {
+        setLoading(false);
+        return;
+      }
       try {
         const docRef = doc(db, 'users', user.uid);
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
-          const data = docSnap.data();
+          const data = docSnap.data() as any;
+          // Merge with defaults to ensure new nested fields exist
           setProfile({
-            name: data.name || '',
-            bio: data.bio || '',
-            preferences: data.preferences || {
-              budget: 3,
-              cleanliness: 3,
-              noiseTolerance: 3,
-              sleepSchedule: 1
-            }
+            ...defaultProfile,
+            ...data,
+            preferences: { ...defaultProfile.preferences, ...data.preferences },
+            character: { ...defaultProfile.character, ...data.character },
+            priorities: { ...defaultProfile.priorities, ...data.priorities }
           });
+        } else {
+          setProfile(defaultProfile);
         }
       } catch (err) {
         console.error("Error fetching profile:", err);
@@ -43,11 +75,11 @@ export const useProfile = () => {
     fetchProfile();
   }, [user]);
 
-  const updateProfile = async (newData: { name: string; bio: string; preferences: UserPreferences }) => {
-    if (!user) return { success: false, error: 'No user found' };
+  const updateProfile = async (newData: SakaniProfile) => {
+    if (!user) return { success: false, error: 'No user logged in' };
     setSaving(true);
     try {
-      await updateDoc(doc(db, 'users', user.uid), newData);
+      await setDoc(doc(db, 'users', user.uid), newData, { merge: true });
       setProfile(newData);
       return { success: true };
     } catch (err: any) {
